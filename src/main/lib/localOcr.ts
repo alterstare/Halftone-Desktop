@@ -316,6 +316,7 @@ async function detectBlocks(img: NativeImage): Promise<{ blocks: Box[]; lines: L
         vert: y2 - y1 > x2 - x1
       })
     }
+  extendLines(lines, out.seg?.data as Float32Array | undefined, S, nw, nh, scale)
   // Uncovered lines → group neighbours of the same direction into blocks.
   // A line counts as covered when half of it overlaps a block (text often pokes
   // out of a tight block; such slivers must not become blocks of their own).
@@ -347,6 +348,74 @@ function textMask(seg: Float32Array | undefined, S: number, w: number, h: number
       bits[i >> 3] |= 1 << (i & 7)
     }
   return { w, h, scale, bits }
+}
+
+// The DB line map can end a line a glyph or two before the text does (a square
+// glyph like 人 standing a little apart, a trailing "…。"), while the text mask
+// still covers them — the block then stopped short and the glyph was read as
+// "、" or lost. Each line runs on along the mask through its middle band, over
+// gaps ≤ 0.6 × its thickness, ≤ 4 × past either end, never into another line.
+// Horizontal lines only (text boxes / captions): on vertical balloon columns
+// it ran into neighbouring columns and sound effects (neon / 484 test pages).
+const EXT_GAP = 0.6
+const EXT_MAX = 4
+function extendLines(lines: Line[], seg: Float32Array | undefined, S: number, nw: number, nh: number, scale: number): void {
+  if (!seg || seg.length < S * S) return
+  const m = lines.map((l) => ({ x1: l.x1 * scale, y1: l.y1 * scale, x2: l.x2 * scale, y2: l.y2 * scale }))
+  lines.forEach((l, i) => {
+    if (l.vert) return
+    const r = m[i]
+    const t = l.t * scale
+    // along = position on the line's axis; band = its middle across it.
+    const [a1, a2, b1, b2, lim] = l.vert
+      ? [r.y1, r.y2, r.x1 + t * 0.2, r.x2 - t * 0.2, nh]
+      : [r.x1, r.x2, r.y1 + t * 0.2, r.y2 - t * 0.2, nw]
+    const ink = (a: number): boolean => {
+      for (let b = Math.max(0, Math.round(b1)); b <= Math.min((l.vert ? nw : nh) - 1, Math.round(b2)); b++)
+        if (seg[l.vert ? a * S + b : b * S + a] >= SEG_MIN) return true
+      return false
+    }
+    const other = (a: number): boolean =>
+      m.some((o, j) => j !== i && (l.vert ? a >= o.y1 && a <= o.y2 && o.x1 < b2 && o.x2 > b1 : a >= o.x1 && a <= o.x2 && o.y1 < b2 && o.y2 > b1))
+    const run = (from: number, dir: 1 | -1): number => {
+      let last = from
+      for (let a = Math.round(from) + dir; a >= 0 && a < lim && Math.abs(a - from) <= EXT_MAX * t; a += dir) {
+        if (other(a)) break
+        if (ink(a)) last = a
+        else if (Math.abs(a - last) > EXT_GAP * t) break
+      }
+      return last === from ? from : last + dir * t * 0.15
+    }
+    const e1 = run(a1, -1) / scale
+    const e2 = run(a2, 1) / scale
+    if (l.vert) {
+      l.y1 = Math.max(0, e1)
+      l.y2 = Math.min(nh / scale, e2)
+    } else {
+      l.x1 = Math.max(0, e1)
+      l.x2 = Math.min(nw / scale, e2)
+    }
+    m[i] = { x1: l.x1 * scale, y1: l.y1 * scale, x2: l.x2 * scale, y2: l.y2 * scale }
+  })
+  // One row the map broke into pieces (スイ|ーツ部, までっ…|♥膣壁…) is one line:
+  // each piece read alone came back half made up. Pieces of a row (overlapping
+  // ≥ half the lower one's height) that now meet (gap ≤ EXT_GAP × thickness)
+  // are joined.
+  for (let merged = true; merged; ) {
+    merged = false
+    for (let a = 0; a < lines.length && !merged; a++)
+      for (let b = a + 1; b < lines.length && !merged; b++) {
+        const A = lines[a]
+        const B = lines[b]
+        if (A.vert || B.vert) continue
+        const over = Math.min(A.y2, B.y2) - Math.max(A.y1, B.y1)
+        const gap = Math.max(A.x1, B.x1) - Math.min(A.x2, B.x2)
+        if (over < 0.5 * Math.min(A.y2 - A.y1, B.y2 - B.y1) || gap > EXT_GAP * Math.min(A.t, B.t)) continue
+        lines[a] = { x1: Math.min(A.x1, B.x1), y1: Math.min(A.y1, B.y1), x2: Math.max(A.x2, B.x2), y2: Math.max(A.y2, B.y2), t: Math.max(A.t, B.t), vert: false }
+        lines.splice(b, 1)
+        merged = true
+      }
+  }
 }
 
 // Lines grouped into blocks: neighbours of the same direction (within 0.6 × the

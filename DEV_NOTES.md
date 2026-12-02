@@ -567,6 +567,14 @@ the same balloon come out differently on every page):
    page) and returns what it reached past them as one more `cols` rect;
    `eraseBubble` counts as own text only strokes in the balloon (± reach).
    Test: `../fix/杏山カズサ  公認浮気` 2BKI… / 2XaU… (VN text box).
+   **Horizontal lines run on along the text mask** (`extendLines`, in
+   detectBlocks): the DB map ended a line before a lone square glyph (「人」
+   of ビーチの管理人 read as "、", `../fix/アーカイブ95` 6qgF…) or a trailing
+   「…。」; each horizontal line is grown through its middle band over mask ink
+   (gaps ≤ `EXT_GAP` 0.6 × thickness, ≤ `EXT_MAX` 4 × past an end, not into
+   another line), then pieces of one row that now meet are joined (スイ|ーツ部
+   read alone came back made up). Vertical columns are left alone — there it
+   ran into neighbouring columns / effects. 484 / neon read unchanged.
    **Rays start from the text when the box is the balloon** (`rayBox`): the
    detector can box a whole balloon (2BKI's tall "いぎっ♡"); `castRays`' fill
    ring (3–8 px round the box) then lay on the art past the outline, the rays

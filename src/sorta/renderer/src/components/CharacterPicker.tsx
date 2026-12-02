@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import type { JSX, RefObject } from 'react'
 import type { CharacterHit } from '../../../shared/types'
 import { PersonAddIcon, SearchIcon } from './icons'
+import { ComboInput } from './Combo'
 
 export interface PickedCharacter {
   id: number
@@ -103,23 +104,18 @@ export default function CharacterPicker({
       </div>
       {creating && (
         <div className="picker-new">
-          <input
-            ref={seriesRef}
-            list="sorta-series"
-            value={series}
-            placeholder="게임 (비우면 작품 미상)"
-            onChange={(e) => setSeries(e.target.value)}
-            onKeyDown={(e) => {
-              e.stopPropagation()
-              if (e.key === 'Enter') void create()
-              if (e.key === 'Escape') onNewModeChange?.(false)
-            }}
-          />
-          <datalist id="sorta-series">
-            {allSeries.map((s) => (
-              <option key={s} value={s} />
-            ))}
-          </datalist>
+          {/* keys stay in the field (review shortcuts) */}
+          <div className="picker-series-field" onKeyDown={(e) => e.stopPropagation()}>
+            <ComboInput
+              inputRef={seriesRef}
+              value={series}
+              options={allSeries}
+              placeholder="게임 (비우면 작품 미상)"
+              onChange={setSeries}
+              onEnter={() => void create()}
+              onEscape={() => onNewModeChange?.(false)}
+            />
+          </div>
           <div className="flat-group">
             <button className="mini" disabled={!q.trim()} onClick={() => void create()}>
               <PersonAddIcon />

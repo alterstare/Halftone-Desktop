@@ -10,8 +10,8 @@ import {
   ArrowUpIcon,
   FilterIcon,
   FolderIcon,
-  FavoriteIcon,
   FolderOpenIcon,
+  FavoriteIcon,
   GridViewIcon,
   ListIcon,
   PlayIcon,
@@ -56,7 +56,7 @@ const SAFE: [SafeMode, string][] = [
 ]
 
 export default function Library(): JSX.Element {
-  const { settings, saveSettings, setView, filter, setRatings, setSort, setDir, setGroupFilter, setFavOnly, reshuffle, images, tree, showToast, jobs } = useStore()
+  const { settings, saveSettings, setView, filter, setRatings, setSort, setDir, setGroupFilter, setFolderFilter, setFavOnly, reshuffle, images, tree, showToast, jobs } = useStore()
   // 그룹 filter: checked groups only (none checked = every picture); deleted groups drop out.
   const groups = tree?.groups ?? []
   const selectedCount = useStore((s) => s.selected.size)
@@ -109,6 +109,16 @@ export default function Library(): JSX.Element {
     : groupSel.length === 1
       ? `그룹: ${groups.find((g) => g.id === groupSel[0])?.name}`
       : `그룹: ${groupSel.length}개`
+  // 폴더 분류: the source folders + 정리 폴더 ('' = pictures under none of them);
+  // ticked = shown, the filter keeps the unticked ones.
+  const folders = tree?.folders ?? []
+  const hiddenFolders = (filter.folders ?? []).filter((f) => folders.some((x) => x.path === f))
+  const folderName = (f: string): string => (f ? (f.split(/[\\/]/).filter(Boolean).pop() ?? f) : '그 밖의 폴더')
+  const folderLabel = !hiddenFolders.length
+    ? '폴더: 전체'
+    : folders.length - hiddenFolders.length === 1
+      ? `폴더: ${folderName(folders.find((x) => !hiddenFolders.includes(x.path))!.path)}`
+      : `폴더: ${folders.length - hiddenFolders.length}개`
   const [busy, setBusy] = useState(false)
   // "숨기기" masking drops those images from the list (and the viewer).
   const items = useMemo(() => images.filter((i) => safeMode(i, settings) !== 'hide'), [images, settings])
@@ -242,6 +252,30 @@ export default function Library(): JSX.Element {
                     <AddIcon />
                     {selectedCount ? `새 그룹 (선택한 ${selectedCount}장 넣기)` : '새 그룹'}
                   </button>
+                </>
+              )}
+            </DropMenu>
+            <DropMenu icon={<FolderOpenIcon />} label={folderLabel}>
+              {() => (
+                <>
+                  <MenuOption box on={!hiddenFolders.length} onClick={() => setFolderFilter([])}>
+                    모든 폴더
+                  </MenuOption>
+                  <div className="menu-line" />
+                  {folders.length === 0 && <div className="menu-sec">설정에서 폴더를 추가하세요.</div>}
+                  {folders.map((f) => (
+                    <MenuOption
+                      key={f.path}
+                      box
+                      on={!hiddenFolders.includes(f.path)}
+                      onClick={() =>
+                        setFolderFilter(hiddenFolders.includes(f.path) ? hiddenFolders.filter((x) => x !== f.path) : [...hiddenFolders, f.path])
+                      }
+                    >
+                      <span title={f.path || '등록한 폴더 밖에 있는 그림'}>{folderName(f.path)}</span>
+                      <span className="dim"> {f.count.toLocaleString()}</span>
+                    </MenuOption>
+                  ))}
                 </>
               )}
             </DropMenu>

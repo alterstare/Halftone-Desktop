@@ -38,6 +38,7 @@ export const DEFAULT_SETTINGS: Settings = {
   libRatings: ['general', 'sensitive', 'r18'],
   libRatingsPrev: null,
   libGroups: [],
+  libFolders: [],
   libFavOnly: false,
   libSort: 'date',
   libDir: 'desc',

@@ -748,6 +748,9 @@ export const useStore = create<AppState>((set, get) => ({
 
   recordNav: () =>
     set((st) => {
+      // Settings is never a history stop (user's rule): back from it returns to
+      // the screen it was opened from, forward never goes into it.
+      if (st.view === 'settings') return {}
       const cur: NavEntry = {
         view: st.view,
         activeTabId: st.activeTabId,
@@ -775,6 +778,13 @@ export const useStore = create<AppState>((set, get) => ({
       // (in-tab swaps aren't in the nav history). Only once we're back at the work
       // the tab was first opened on does back close the tab and step out.
       const pushRedo = (e: RedoEntry): void => set((s) => ({ navRedo: [...s.navRedo, e] }))
+      // In settings (not in the history): back to the screen under it.
+      if (st.view === 'settings') {
+        const top = st.navStack[st.navPos]
+        if (top) applyNav(get, set, top)
+        else set({ view: 'home', activeTabId: null })
+        return
+      }
       if (st.view === 'reader') {
         const tab = st.tabs.find((t) => t.id === st.activeTabId)
         // General manga: a whole series is one stop — chapters read one after
@@ -822,6 +832,8 @@ export const useStore = create<AppState>((set, get) => ({
     guardLeave(get, set, () => {
       const st = get()
       if (st.navRedo.length === 0) return
+      // From settings: forward continues from the screen it was opened over.
+      if (st.view === 'settings' && st.navStack[st.navPos]) applyNav(get, set, st.navStack[st.navPos])
       const e = st.navRedo[st.navRedo.length - 1]
       set({ navRedo: st.navRedo.slice(0, -1) })
       if (e.kind === 'work') {

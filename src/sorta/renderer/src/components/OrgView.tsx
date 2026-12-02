@@ -416,13 +416,12 @@ export default function OrgView({ tabs }: { tabs: ReactNode }): JSX.Element {
                   </span>
                   <span className="org-found-name">{r.name}</span>
                   {opts.length ? (
-                    <select className="tag-input" value={r.pick} onChange={(e) => set({ pick: +e.target.value, on: true })}>
-                      {opts.map((o, k) => (
-                        <option key={k} value={k}>
-                          {o.join(' › ')}
-                        </option>
-                      ))}
-                    </select>
+                    <Select
+                      className="org-found-pick"
+                      value={String(r.pick)}
+                      options={opts.map((o, k) => [String(k), o.join(' › ')] as const)}
+                      onChange={(v) => set({ pick: +v, on: true })}
+                    />
                   ) : (
                     <span className="dim">{r.error ? `조회 실패: ${r.error}` : r.page ? '문서에 소속 정보가 없습니다' : '문서를 찾지 못했습니다'}</span>
                   )}

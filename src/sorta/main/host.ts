@@ -181,14 +181,42 @@ async function mobileCheck(): Promise<void> {
   try {
     const files = await core.pendingMobileEdits()
     if (!files.length) return
-    const r = await summarize(core.runMobileEdits(files, (p) => shell.trashItem(p)).done, (x) =>
-      x.applied || x.skipped ? `모바일 변경 ${x.applied}건 반영${x.skipped ? ` · 찾지 못해 건너뜀 ${x.skipped}건` : ''} · Ctrl+Z로 되돌리기` : ''
+    let learn: string[] = []
+    const r = await summarize(
+      core.runMobileEdits(files, (p) => shell.trashItem(p)).done.then((x) => ((learn = x.learn), x)),
+      (x) => (x.applied || x.skipped ? `모바일 변경 ${x.applied}건 반영${x.skipped ? ` · 찾지 못해 건너뜀 ${x.skipped}건` : ''} · Ctrl+Z로 되돌리기` : '')
     )
     if (r.message) send(IPC.toast, r)
     learnRefreshSoon(500) // confirmations → references; organized pictures follow
+    // 학습 예약 from the phone: learned right away (a queued job like 학습 on the PC)
+    if (learn.length) void resolveTags(learn).then(learnJob).then((x) => send(IPC.toast, { ...x, message: `모바일 학습 예약 · ${x.message}` }))
   } finally {
     mobileBusy = false
   }
+}
+
+// 학습 예약 from the phone may be a name typed there (its Danbooru search can
+// be blocked): the exact tag when the site has it, else its best match.
+async function resolveTags(tags: string[]): Promise<string[]> {
+  const out: string[] = []
+  for (const t of tags) {
+    const hits = await core.searchBooruTags(t).catch(() => [])
+    const tag = hits.find((h) => h.name === t)?.name ?? hits[0]?.name ?? t
+    if (!out.includes(tag)) out.push(tag)
+  }
+  return out
+}
+
+// 캐릭터 학습 (the 학습 screen, or 학습 예약 from Sorta 모바일).
+async function learnJob(tags: string[]): Promise<JobSummary> {
+  cfDismissed = false
+  const r = await summarize(core.runLearn(tags).done, (x) =>
+    x === null
+      ? '캐릭터 학습 모델이 없습니다. 설정 → 모델에서 받으세요.'
+      : `${x.characters}명 학습 (참고 그림 ${x.refs}장)${x.skipped.length ? ` · 그림 부족으로 ${x.skipped.length}명 제외` : ''}${x.failed.length ? ` · 접속 문제로 ${x.failed.length}명 실패 (다시 학습하면 이어서 받습니다)` : ''}`
+  )
+  if (r.ok) void learnRefreshJob()
+  return r
 }
 
 // Organized images follow classification changes (moved to their new folder).
@@ -537,7 +565,7 @@ function registerIpc(): void {
     afterModelChange(id)
   })
   ipcMain.handle(IPC.runAssist, () => assistJob())
-  ipcMain.handle(IPC.tree, (_e, r?: RatingPick[], g?: number[]) => core.tree(r, g))
+  ipcMain.handle(IPC.tree, (_e, r?: RatingPick[], g?: number[], f?: string[]) => core.tree(r, g, f))
   // Collections change no classification: refresh the views only.
   const collect =
     <A extends unknown[], R>(fn: (...a: A) => R) =>
@@ -728,16 +756,7 @@ function registerIpc(): void {
     cfDismissed = false // the user asked again: the check window may open again
     return core.learnPlan(t).done
   })
-  ipcMain.handle(IPC.learn, async (_e, tags: string[]) => {
-    cfDismissed = false
-    const r = await summarize(core.runLearn(tags).done, (x) =>
-      x === null
-        ? '캐릭터 학습 모델이 없습니다. 설정 → 모델에서 받으세요.'
-        : `${x.characters}명 학습 (참고 그림 ${x.refs}장)${x.skipped.length ? ` · 그림 부족으로 ${x.skipped.length}명 제외` : ''}${x.failed.length ? ` · 접속 문제로 ${x.failed.length}명 실패 (다시 학습하면 이어서 받습니다)` : ''}`
-    )
-    if (r.ok) void learnRefreshJob()
-    return r
-  })
+  ipcMain.handle(IPC.learn, (_e, tags: string[]) => learnJob(tags))
   ipcMain.handle(IPC.learnFolder, async (_e, dir: string, id: number) => {
     const r = await summarize(core.runLearnFolder(dir, id).done, (x) =>
       x === null

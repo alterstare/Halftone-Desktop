@@ -14,6 +14,8 @@ import * as review from './review'
 import * as collect from './collect'
 import * as org from './org'
 import * as manage from './manage'
+import * as koNames from './koNames'
+import type { NameChange } from '../shared/types'
 import { MOBILE_DIR, MOBILE_FORMAT, MOBILE_VERSION } from '../shared/mobile'
 import type { CharRef, MobileEdit, MobileEditFile, MobileImageState } from '../shared/mobile'
 
@@ -23,6 +25,7 @@ export interface MobileResult {
   files: number
   applied: number
   skipped: number // picture / character / 소속 not found
+  learn: string[] // 학습 예약 from the phone: tags for the host to learn now
 }
 
 // Change files waiting in the organize folder (oldest first).
@@ -43,7 +46,7 @@ export async function applyMobileFiles(
   files: string[],
   trash?: { fn: TrashFn; thumbsDir: string }
 ): Promise<MobileResult> {
-  const res: MobileResult = { files: 0, applied: 0, skipped: 0 }
+  const res: MobileResult = { files: 0, applied: 0, skipped: 0, learn: [] }
   const batches: { file: string; f: MobileEditFile }[] = []
   for (const file of files) {
     try {
@@ -59,7 +62,10 @@ export async function applyMobileFiles(
     for (const e of f.edits) {
       let ok = false
       try {
-        if (e.op === 'trash') {
+        if (e.op === 'learn') {
+          for (const t of e.tags) if (t.trim() && !res.learn.includes(t.trim())) res.learn.push(t.trim())
+          ok = e.tags.length > 0
+        } else if (e.op === 'trash') {
           const img = db.prepare('SELECT id FROM images WHERE sha256 = ? LIMIT 1').get(e.sha) as { id: number } | undefined
           ok = !!img && !!trash && (await trashImages(db, [img.id], trash.fn, trash.thumbsDir)).trashed > 0
         } else ok = applyEdit(db, log, e)
@@ -168,8 +174,51 @@ function applyEdit(db: Db, log: ActionLog, e: MobileEdit): boolean {
       manage.renameCharacter(db, log, id, e.to)
       return true
     }
+    case 'aliases': {
+      const id = charId(db, e.char, false)
+      if (id === null) return false
+      manage.setAliases(db, log, id, e.aliases)
+      return true
+    }
+    case 'moveChar': {
+      const ids = e.chars.map((c) => charId(db, c, false)).filter((x): x is number => x !== null)
+      if (!ids.length || !e.series.trim()) return false
+      manage.setSeries(db, log, ids, e.series)
+      return true
+    }
+    case 'merge': {
+      const into = charId(db, e.into, false)
+      const from = e.chars.map((c) => charId(db, c, false)).filter((x): x is number => x !== null)
+      if (into === null || from.filter((x) => x !== into).length === 0) return false
+      manage.mergeCharacters(db, log, from, into)
+      return true
+    }
+    case 'moveAff': {
+      const sid = seriesId(db, e.series)
+      const id = sid === null ? null : affByName(db, sid, e.name)
+      if (sid === null || id === null) return false
+      const parent = e.parent === null ? null : affByName(db, sid, e.parent)
+      if (e.parent !== null && parent === null) return false
+      org.moveAffiliation(db, log, id, parent, e.index)
+      return true
+    }
+    case 'names': {
+      const changes: NameChange[] = []
+      for (const c of e.changes) {
+        let id: number | null = null
+        if (c.kind === 'series') id = seriesId(db, c.name)
+        else if (c.kind === 'character') id = charId(db, { k: c.k, name: c.name, series: c.series }, false)
+        else {
+          const sid = seriesId(db, c.series)
+          id = sid === null ? null : affByName(db, sid, c.name)
+        }
+        if (id !== null) changes.push({ kind: c.kind, id, from: c.name, to: c.to })
+      }
+      return koNames.applyNames(db, log, changes, `한글 이름 (모바일 · ${e.source})`) > 0
+    }
+    case 'learn':
     case 'trash':
-      return false // handled by applyMobileFiles (needs the host's recycle bin)
+      return false // handled by applyMobileFiles (learn: the host's job; trash: its recycle bin)
     case 'group': {
       const g = db.prepare('SELECT id FROM fav_groups WHERE name = ?').get(e.name) as { id: number } | undefined
       if (e.action === 'create') {

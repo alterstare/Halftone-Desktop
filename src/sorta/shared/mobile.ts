@@ -7,7 +7,9 @@
 // Shared with the mobile app (copied there as-is).
 
 export const MOBILE_FORMAT = 'sorta-mobile-edits'
-export const MOBILE_VERSION = 1
+// 2: aliases · moveChar · merge · moveAff · names · learn (a PC that only knows
+// version 1 leaves such files until it is updated).
+export const MOBILE_VERSION = 2
 export const MOBILE_DIR = 'mobile'
 
 export interface CharRef {
@@ -37,6 +39,23 @@ export type MobileEdit =
   | { op: 'renameChar'; at: number; char: CharRef; to: string }
   | { op: 'group'; at: number; action: 'create' | 'rename' | 'delete'; name: string; to?: string }
   | { op: 'trash'; at: number; sha: string } // 삭제: the PC moves the original into <정리 폴더>/삭제됨
+  | { op: 'aliases'; at: number; char: CharRef; aliases: string[] } // the whole list
+  | { op: 'moveChar'; at: number; chars: CharRef[]; series: string } // to another game (소속 cleared)
+  | { op: 'merge'; at: number; chars: CharRef[]; into: CharRef }
+  // 소속 box to another place: under `parent` (null = top) at `index` among its siblings
+  | { op: 'moveAff'; at: number; series: string; name: string; parent: string | null; index: number }
+  // 한글 이름 (표시 이름) from the phone's translation; the system names stay
+  | { op: 'names'; at: number; source: string; changes: NameEdit[] }
+  // 학습 예약: Danbooru character tags the PC learns when it next runs
+  | { op: 'learn'; at: number; tags: string[] }
+
+export interface NameEdit {
+  kind: 'character' | 'affiliation' | 'series'
+  series: string // its game (for a series: itself)
+  name: string // as the phone shows it now
+  k?: string // pack character key
+  to: string
+}
 
 export interface MobileEditFile {
   format: typeof MOBILE_FORMAT

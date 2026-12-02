@@ -5,6 +5,7 @@ import { promises as fs } from 'fs'
 import type { Db } from './db'
 import { shown as nm } from './names'
 import type { ImageItem, LibraryFilter, LibraryTree, MatchStatus, RatingPick, TreeAffiliation, TreeCounts } from '../shared/types'
+import { isInside, normPath } from './pipeline/scan'
 
 // Images that count as "sorted" under a character: auto or user-confirmed.
 const SORTED = "ic.status IN ('auto','confirmed')"
@@ -35,11 +36,57 @@ function affiliationCounts(db: Db, cond: string, parentOf: Map<number, number | 
 }
 
 // SQL condition on images alias `i` for a rating selection ('' = no filter).
-// Rating + group filter as one condition on `i` ('' = nothing filtered).
-export function filterClause(ratings: RatingPick[], groups: number[] = []): string {
+// Rating + group (+ 폴더 분류) filter as one condition on `i` ('' = nothing filtered).
+export function filterClause(ratings: RatingPick[], groups: number[] = [], folders = ''): string {
   const g = groups.filter((x) => Number.isInteger(x))
   const gc = g.length ? `EXISTS (SELECT 1 FROM image_groups ig WHERE ig.image_id = i.id AND ig.group_id IN (${g.join(',')}))` : ''
-  return [ratingClause(ratings), gc].filter(Boolean).join(' AND ')
+  return [ratingClause(ratings), gc, folders].filter(Boolean).join(' AND ')
+}
+
+// 폴더 분류: the library folders (source folders + 정리 폴더), and which one
+// holds a picture — the deepest one its path is under ('' = none of them).
+export function libraryFolders(s: { sourceDirs: string[]; organizeDir: string }): string[] {
+  const seen = new Set<string>()
+  return [...s.sourceDirs, s.organizeDir].filter((r) => {
+    if (!r || seen.has(normPath(r))) return false
+    seen.add(normPath(r))
+    return true
+  })
+}
+function folderOf(path: string, roots: string[]): string {
+  let best = ''
+  for (const r of roots) if (isInside(path, r) && (!best || isInside(r, best))) best = r
+  return best
+}
+export function folderCounts(db: Db, roots: string[]): { path: string; count: number }[] {
+  const n = new Map<string, number>()
+  for (const { path } of db.prepare('SELECT path FROM images WHERE set_aside = 0').all() as { path: string }[]) {
+    const f = folderOf(path, roots)
+    n.set(f, (n.get(f) ?? 0) + 1)
+  }
+  return [...roots, ...(n.get('') ? [''] : [])].map((path) => ({ path, count: n.get(path) ?? 0 }))
+}
+// Hidden folders as a condition on `i` ('' = nothing hidden): a picture is out
+// when its folder (as folderOf) is one of `hidden`.
+export function folderClause(roots: string[], hidden: string[] = []): string {
+  const off = new Set(hidden)
+  if (!roots.some((r) => off.has(r)) && !off.has('')) return ''
+  const ci = process.platform === 'win32'
+  const under = (r: string): string => {
+    const base = r.replace(/[\\/]+$/, '')
+    const lit = `'${base.replace(/'/g, "''")}'`
+    const head = `substr(i.path, 1, ${[...base].length})`
+    return `(${ci ? `lower(${head}) = lower(${lit})` : `${head} = ${lit}`} AND substr(i.path, ${[...base].length + 1}, 1) IN ('\\', '/'))`
+  }
+  const out: string[] = []
+  for (const h of roots) {
+    if (!off.has(h)) continue
+    // a shown folder inside a hidden one keeps its pictures
+    const keep = roots.filter((s) => !off.has(s) && s !== h && isInside(s, h)).map(under)
+    out.push(keep.length ? `(${under(h)} AND NOT (${keep.join(' OR ')}))` : under(h))
+  }
+  if (off.has('')) out.push(roots.length ? `NOT (${roots.map(under).join(' OR ')})` : '1')
+  return `NOT (${out.join(' OR ')})`
 }
 
 export function ratingClause(ratings: RatingPick[]): string {
@@ -109,9 +156,17 @@ function treeCounts(db: Db, rc: string): {
   }
 }
 
-export function libraryTree(db: Db, ratings: RatingPick[] = ALL_RATINGS, dups: number | null = null, groupFilter: number[] = [], ignoredTags: string[] = []): LibraryTree {
+export function libraryTree(
+  db: Db,
+  ratings: RatingPick[] = ALL_RATINGS,
+  dups: number | null = null,
+  groupFilter: number[] = [],
+  ignoredTags: string[] = [],
+  roots: string[] = [],
+  hiddenFolders: string[] = []
+): LibraryTree {
   const all = treeCounts(db, '')
-  const rc = filterClause(ratings, groupFilter)
+  const rc = filterClause(ratings, groupFilter, folderClause(roots, hiddenFolders))
   const f = rc ? treeCounts(db, rc) : null
   const chars = db
     .prepare(
@@ -204,7 +259,7 @@ export function libraryTree(db: Db, ratings: RatingPick[] = ALL_RATINGS, dups: n
     const c = byTag.get(tag)
     return { tag, name: c?.cname ?? tag, series: c?.sname ?? null }
   })
-  return { series, groups, counts: all.counts, shown: f?.counts, dups, ignored }
+  return { series, groups, counts: all.counts, shown: f?.counts, dups, ignored, folders: folderCounts(db, roots) }
 }
 
 const baseName = (p: string): string => p.split(/[\\/]/).pop() ?? p
@@ -216,7 +271,7 @@ const extOf = (p: string): string => {
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
 // `dupIds`: the images in near-duplicate groups (the 중복 의심 node).
-export function listImages(db: Db, f: LibraryFilter, dupIds: number[] = []): ImageItem[] {
+export function listImages(db: Db, f: LibraryFilter, dupIds: number[] = [], roots: string[] = []): ImageItem[] {
   const where: string[] = []
   const params: Record<string, unknown> = {}
   const n = f.node
@@ -257,7 +312,7 @@ export function listImages(db: Db, f: LibraryFilter, dupIds: number[] = []): Ima
   else if (n.type === 'dups') where.push(dupIds.length ? `i.id IN (${dupIds.map(Number).join(',')})` : '0')
   where.push(n.type === 'setAside' ? 'i.set_aside = 1' : 'i.set_aside = 0')
   if (f.favOnly) where.push('i.favorite = 1')
-  const rc = filterClause(f.ratings, f.groups)
+  const rc = filterClause(f.ratings, f.groups, folderClause(roots, f.folders))
   if (rc) where.push(rc)
   const q = f.q.trim().toLowerCase()
   if (q) {

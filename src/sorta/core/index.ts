@@ -44,7 +44,7 @@ import { importImages } from './pipeline/importer'
 import type { ImportResult } from './pipeline/importer'
 import { assistPending, classifyPending, redecideAll, trimStoredCamie } from './pipeline/classify'
 import type { ClassifyResult, DecideOptions } from './pipeline/classify'
-import { fillFileStats, libraryTree, listImages } from './library'
+import { fillFileStats, libraryFolders, libraryTree, listImages } from './library'
 import * as collect from './collect'
 import * as dupes from './dupes'
 import * as pack from './pack'
@@ -700,8 +700,9 @@ export class SortaCore {
   // ---- library ----
 
   // `ratings`: the library's rating filter → each count also shown filtered.
-  tree(ratings?: RatingPick[], groups?: number[]): LibraryTree {
-    return libraryTree(this.db, ratings, this.dupCount(), groups, this.settings().ignoredCharacterTags)
+  tree(ratings?: RatingPick[], groups?: number[], folders?: string[]): LibraryTree {
+    const s = this.settings()
+    return libraryTree(this.db, ratings, this.dupCount(), groups, s.ignoredCharacterTags, libraryFolders(s), folders)
   }
 
   // ---- 공유 파일 (.sortapack) ----
@@ -925,7 +926,7 @@ export class SortaCore {
   }
 
   images(f: LibraryFilter, dupIds: number[] = []): ImageItem[] {
-    return listImages(this.db, f, dupIds)
+    return listImages(this.db, f, dupIds, libraryFolders(this.settings()))
   }
   // The library grid: the 중복 의심 node waits for the duplicate check.
   async libraryImages(f: LibraryFilter): Promise<ImageItem[]> {

@@ -141,9 +141,13 @@ export default function EnvelopeDock(): JSX.Element | null {
     const LIFT = 'translateY(-14px) scale(0.94)'
     // stays see-through (opacity 0, no clicks), never visibility: hidden — a
     // hidden frame shown again after the big window (an album open there)
-    // sometimes wasn't painted: loaded behind, blank in front
+    // sometimes wasn't painted: loaded behind, blank in front. The hidden look
+    // is the .hidden class, not fill: 'forwards' — with the main window
+    // covered by the big one (document hidden), a cancelled fill animation
+    // kept applying after the panel came back: the panel stayed see-through
+    // (black) until the next animation (closing) showed it
     if (shape === 'hidden') {
-      el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: LIFT }], { duration: 300, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' })
+      el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: LIFT }], { duration: 300, easing: 'cubic-bezier(0.4, 0, 1, 1)' })
       return
     }
     const first =

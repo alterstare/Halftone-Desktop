@@ -163,7 +163,7 @@ export interface Api {
   downloadModel: (id: ModelId) => Promise<JobSummary>
   deleteModel: (id: ModelId) => Promise<void>
   runAssist: () => Promise<JobSummary>
-  tree: (ratings?: RatingPick[], groups?: number[]) => Promise<LibraryTree>
+  tree: (ratings?: RatingPick[], groups?: number[], folders?: string[]) => Promise<LibraryTree>
   // 즐겨찾기 · 평점 · 그룹 — each change is one undo step
   setFavorite: (ids: number[], on: boolean) => Promise<void>
   setStars: (ids: number[], stars: number) => Promise<void>

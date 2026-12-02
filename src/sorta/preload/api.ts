@@ -36,7 +36,7 @@ export function createApi(ipcRenderer: IpcRenderer): Api {
     downloadModel: (id) => invoke(IPC.downloadModel, id),
     deleteModel: (id) => invoke(IPC.deleteModel, id),
     runAssist: () => invoke(IPC.runAssist),
-    tree: (r, g) => invoke(IPC.tree, r, g),
+    tree: (r, g, f) => invoke(IPC.tree, r, g, f),
     setFavorite: (ids, on) => invoke(IPC.setFavorite, ids, on),
     setStars: (ids, n) => invoke(IPC.setStars, ids, n),
     groups: () => invoke(IPC.groups),

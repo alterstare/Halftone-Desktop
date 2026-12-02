@@ -71,6 +71,7 @@ export interface Settings {
   libRatings: RatingPick[] // 분류 filter
   libRatingsPrev: RatingPick[] | null // selection before "전체" was ticked
   libGroups: number[] // 그룹 filter (checked groups; empty = all pictures)
+  libFolders: string[] // 폴더 분류 (hidden library folders; '' = 그 밖)
   libFavOnly: boolean // 즐겨찾기만
   libSort: SortKey
   libDir: SortDir
@@ -129,6 +130,7 @@ export interface LibraryFilter {
   node: LibraryNode
   ratings: RatingPick[] // all three = no rating filter (unrated images included)
   groups?: number[] // only pictures in one of these groups (empty / absent = no group filter)
+  folders?: string[] // 폴더 분류: hidden library folders ('' = 그 밖의 폴더)
   favOnly?: boolean // 즐겨찾기만 (within the node)
   q: string
   sort: SortKey
@@ -182,6 +184,7 @@ export interface LibraryTree {
   shown?: TreeCounts // the same with the rating filter (absent when nothing is filtered)
   dups: number | null // images in near-duplicate groups (null = not checked yet)
   ignored: { tag: string; name: string; series: string | null }[] // 무시한 캐릭터 (the settings list, named when known)
+  folders?: { path: string; count: number }[] // 폴더 분류: library folders ('' = 그 밖) and their pictures
 }
 
 export interface DupGroup {

@@ -19,6 +19,7 @@ import {
 } from './icons'
 import { ExportDialog, ImportDialog } from './PackDialogs'
 import KoNames from './KoNames'
+import { ComboInput } from './Combo'
 import type { KoMode } from './KoNames'
 
 type Act = (fn: () => Promise<unknown>, done?: string) => Promise<boolean>
@@ -484,18 +485,7 @@ function Editor({
         )}
         <div className="me-row" title="다른 게임으로 옮기면 소속은 해제됩니다. 복장 버전도 함께 옮겨집니다.">
           <span className="me-label">게임</span>
-          <input
-            className="tag-input"
-            list="manage-series"
-            value={series}
-            placeholder="게임 이름"
-            onChange={(e) => setSeries(e.target.value)}
-          />
-          <datalist id="manage-series">
-            {allSeries.map((x) => (
-              <option key={x} value={x} />
-            ))}
-          </datalist>
+          <ComboInput className="me-combo" value={series} options={allSeries} placeholder="게임 이름" onChange={setSeries} />
           <button
             className="mini"
             disabled={!series.trim() || series === oneGame}
@@ -513,19 +503,14 @@ function Editor({
           }
         >
           <span className="me-label">소속</span>
-          <input
-            className="tag-input"
-            list="manage-affs"
+          <ComboInput
+            className="me-combo"
             value={aff}
+            options={affs}
             disabled={!oneGame}
             placeholder={oneGame ? '학교 · 동아리 · 유닛…' : '같은 게임끼리만 지정할 수 있습니다'}
-            onChange={(e) => setAff(e.target.value)}
+            onChange={setAff}
           />
-          <datalist id="manage-affs">
-            {affs.map((a) => (
-              <option key={a} value={a} />
-            ))}
-          </datalist>
           <div className="flat-group">
             <button
               className="mini"

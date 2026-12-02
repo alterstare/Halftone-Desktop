@@ -130,6 +130,13 @@ function sourceName(hint?: string): string | null {
   return null
 }
 
+// Some models (Qwen above all) slip Chinese words into Korean output
+// ("정말,没か法", "生鮮 쓰레기") — characters that aren't even in the source.
+const HANGUL_ONLY =
+  'never write Chinese characters (漢字/中文) or Japanese kana in the Korean text — every word in Hangul, ' +
+  'names transliterated into Hangul'
+const FOREIGN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
+
 const GEMINI_PROMPT = (hint?: string, extra = ''): string => {
   const src = sourceName(hint)
   // Known language → tell the model exactly what it's reading (restricts OCR to that
@@ -146,7 +153,7 @@ const GEMINI_PROMPT = (hint?: string, extra = ''): string => {
     `For each separate dialogue/narration region return one object with:\n` +
     `- "box_2d": [ymin, xmin, ymax, xmax] as integers normalized to 0-1000 (tight around the text)\n` +
     `- "text": the original text (in its own language)\n` +
-    `- "tr": a natural Korean translation\n` +
+    `- "tr": a natural Korean translation, in Hangul only (${HANGUL_ONLY})\n` +
     `Group text that belongs to the same bubble into ONE region. Read vertical text correctly. ` +
     `Respond ONLY with a JSON array of these objects, no extra prose.` +
     (extra ? `\n\n${extra}` : '')
@@ -490,7 +497,8 @@ function pagePrompt(texts: string[], langHint?: string, extra = ''): string {
   return [
     `You translate manga/doujinshi speech bubbles from ${src} into natural Korean.`,
     'Rules: keep each line\'s meaning, tone and speech level (casual/polite) natural for Korean comics;',
-    'keep names consistent; keep moans/sound words short and natural in Korean; do not add explanations.',
+    'keep names consistent; keep moans/sound words short and natural in Korean; do not add explanations;',
+    `${HANGUL_ONLY}.`,
     ...(extra ? ['', extra, ''] : []),
     `Return ONLY a JSON array of exactly ${texts.length} Korean strings, in the same order.`,
     '',
@@ -541,6 +549,34 @@ async function llmTextTranslate(texts: string[], settings: Settings, langHint?: 
   return parseJsonArray(String(out)).map((x) => String(x ?? ''))
 }
 
+// Lines whose translation still holds Chinese characters / kana despite the
+// prompt: asked again on their own with the rule up front, then (still mixed)
+// through the free translator. A line nothing fixes keeps the model's text.
+async function repairForeign(
+  texts: string[],
+  tr: string[],
+  run: (texts: string[], extra: string) => Promise<string[]>,
+  extra: string,
+  settings: Settings,
+  langHint?: string
+): Promise<string[]> {
+  const out = [...tr]
+  let bad = out.map((t, i) => (FOREIGN.test(t) ? i : -1)).filter((i) => i >= 0)
+  if (!bad.length) return out
+  const strict = `IMPORTANT: the previous answer mixed Chinese characters into the Korean. Output Hangul only — ${HANGUL_ONLY}.`
+  try {
+    const again = await run(bad.map((i) => texts[i]), extra ? `${strict}\n\n${extra}` : strict)
+    if (again.length === bad.length) bad.forEach((i, k) => again[k] && !FOREIGN.test(again[k]) && (out[i] = again[k]))
+  } catch {
+    /* free translator below */
+  }
+  bad = bad.filter((i) => FOREIGN.test(out[i]))
+  if (!bad.length) return out
+  const free = await translateTexts(bad.map((i) => texts[i]), settings, langHint)
+  if (free.ok) bad.forEach((i, k) => free.texts[k] && !FOREIGN.test(free.texts[k]) && (out[i] = free.texts[k]))
+  return out
+}
+
 // A translator that can't make sense of garbled kana echoes its reading in
 // romaji ("NAKATE NAJA") instead of Korean. Japanese source + no Hangul +
 // mostly Latin output → treat as a misread and leave the bubble untouched.
@@ -562,16 +598,17 @@ async function localLines(
   const useGemini = want === 'gemini' || (want === 'auto' && !!settings.geminiApiKey)
   const useLlm =
     !useGemini && (want === 'llm' || (want === 'auto' && (!!settings.llmApiKey || settings.llmProvider === 'ollama') && !!settings.llmModel && !!settings.llmBaseUrl))
+  const run = (t: string[], x: string): Promise<string[]> =>
+    useGemini ? geminiTextTranslate(t, settings, langHint, x) : llmTextTranslate(t, settings, langHint, x)
   let tr: string[] = []
   try {
-    if (useGemini) tr = await geminiTextTranslate(texts, settings, langHint, extra)
-    else if (useLlm) tr = await llmTextTranslate(texts, settings, langHint, extra)
+    if (useGemini || useLlm) tr = await run(texts, extra)
   } catch {
     tr = [] // fall back to the free translator below
   }
   // LLM missing / failed / returned the wrong number of lines → free translator.
   if (tr.length !== texts.length) return translateTexts(texts, settings, langHint)
-  return { ok: true, texts: tr }
+  return { ok: true, texts: await repairForeign(texts, tr, run, extra, settings, langHint) }
 }
 
 async function localTranslate(buf: Buffer, settings: Settings, langHint?: string, ctx?: TransContext): Promise<TransResult> {
@@ -618,13 +655,13 @@ export async function translateLines(
   if (!texts.length) return { ok: true, texts: [] }
   const extra = contextBlock(settings, ctx)
   try {
-    let tr: string[] | null = null
-    if (settings.translateEngine === 'gemini') tr = await geminiTextTranslate(texts, settings, langHint, extra)
-    else if (settings.translateEngine === 'llm') tr = await llmTextTranslate(texts, settings, langHint, extra)
-    else if (settings.translateEngine === 'local') return await localLines(texts, settings, langHint, ctx)
-    else return await translateTexts(texts, settings, langHint)
+    if (settings.translateEngine === 'local') return await localLines(texts, settings, langHint, ctx)
+    if (settings.translateEngine !== 'gemini' && settings.translateEngine !== 'llm') return await translateTexts(texts, settings, langHint)
+    const run = (t: string[], x: string): Promise<string[]> =>
+      settings.translateEngine === 'gemini' ? geminiTextTranslate(t, settings, langHint, x) : llmTextTranslate(t, settings, langHint, x)
+    const tr = await run(texts, extra)
     if (tr.length !== texts.length) return { ok: false, texts: [], error: '번역 결과의 줄 수가 맞지 않습니다' }
-    return { ok: true, texts: tr }
+    return { ok: true, texts: await repairForeign(texts, tr, run, extra, settings, langHint) }
   } catch (err: any) {
     return { ok: false, texts: [], error: String(err?.message ?? err) }
   }
@@ -693,8 +730,14 @@ export async function translateImage(
   ctx?: TransContext
 ): Promise<TransResult> {
   if (settings.translateEngine === 'local') return localTranslate(buf, settings, langHint, ctx)
-  if (settings.translateEngine === 'gemini') return geminiTranslate(buf, settings, langHint, dims, ctx)
-  if (settings.translateEngine === 'llm') return openaiVisionTranslate(buf, settings, langHint, dims, ctx)
+  if (settings.translateEngine === 'gemini' || settings.translateEngine === 'llm') {
+    const gemini = settings.translateEngine === 'gemini'
+    const r = await (gemini ? geminiTranslate : openaiVisionTranslate)(buf, settings, langHint, dims, ctx)
+    const run = (t: string[], x: string): Promise<string[]> =>
+      gemini ? geminiTextTranslate(t, settings, langHint, x) : llmTextTranslate(t, settings, langHint, x)
+    const tr = await repairForeign(r.blocks.map((b) => b.text), r.blocks.map((b) => b.tr), run, contextBlock(settings, ctx), settings, langHint)
+    return { ...r, blocks: r.blocks.map((b, i) => ({ ...b, tr: tr[i] })) }
+  }
   if (settings.translateProvider === 'localServer') return localServerTranslate(buf, settings)
   return cloudTranslate(buf, settings, langHint)
 }

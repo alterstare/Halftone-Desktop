@@ -1163,7 +1163,7 @@ button:active {
   border-color: var(--accent);
 }
 .picker-box input,
-.picker-new input {
+.picker-new > input {
   flex: 1;
   min-width: 0;
   border: none;
@@ -1178,15 +1178,26 @@ button:active {
   flex-direction: column;
   gap: 6px;
 }
-.picker-new input {
+.picker-new > input {
   flex: none; /* the shared flex: 1 above squashes it in this column */
   height: 34px;
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: var(--r4);
 }
-.picker-new input:focus {
+.picker-new > input:focus {
   border-color: var(--accent);
+}
+/* the new character's game: a combo field the height of the search box */
+.picker-series-field .combo {
+  display: flex;
+}
+.picker-series-field .combo-box {
+  height: 34px;
+  border-radius: 17px;
+}
+.picker-series-field .combo.open .combo-box {
+  border-radius: 17px 17px 0 0;
 }
 .picker-list {
   display: flex;
@@ -2003,9 +2014,6 @@ kbd {
   flex-wrap: wrap;
   margin: 8px 0;
 }
-.org-bar select.tag-input {
-  width: 220px;
-}
 .org-search {
   width: 240px;
 }
@@ -2140,10 +2148,13 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.org-found-row select.tag-input {
+.org-found-row .combo.org-found-pick {
   flex: 1;
+  min-width: 0;
   max-width: 420px;
-  height: 30px;
+}
+.modal .combo.group-game {
+  display: flex;
 }
 .org-unplaced {
   margin: 8px 0 0;
@@ -2315,14 +2326,11 @@ kbd {
 .search-box,
 .tag-input,
 .picker-box,
-.picker-new input,
+.picker-new > input,
 .reset-btn,
 .status-cancel,
 .link-btn {
   border-radius: 999px;
-}
-select.tag-input {
-  padding-right: 6px;
 }
 
 /* Scrollbars like Halftone: slim rounded thumb, no track. */
@@ -3252,10 +3260,6 @@ button.combo-box:focus-visible,
 .org-unplaced {
   border-radius: 16px;
 }
-.org-found-row select.tag-input,
-.org-bar select.tag-input {
-  border-radius: 999px;
-}
 .org-found-row .mini.icon {
   width: 30px;
   height: 30px;
@@ -3871,6 +3875,14 @@ button.combo-box:focus-visible,
   flex: 1;
   min-width: 0;
   height: 30px;
+}
+.me-row .combo.me-combo {
+  flex: 1;
+  min-width: 0;
+}
+.combo-box:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
 }
 .me-row > .mini,
 .me-row > .flat-group {
