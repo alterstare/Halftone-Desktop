@@ -217,7 +217,7 @@ interface AppState {
   popularRanks: Record<string, number> | null
   showCoded: boolean
   showUncoded: boolean
-  langFilter: { korean: boolean; english: boolean; japanese: boolean; other: boolean }
+  langFilter: { korean: boolean; english: boolean; japanese: boolean; other: boolean; self: boolean } // self = 자체 번역
   groupFilter: Record<string, boolean> // group id -> shown (missing = shown)
   showUngrouped: boolean
   folderFilter: Record<string, boolean> // 폴더 분류: library folder ('' = 그 밖) -> shown (missing = shown)
@@ -416,7 +416,7 @@ interface AppState {
   setPopularRanks: (r: Record<string, number>) => void
   setShowCoded: (b: boolean) => void
   setShowUncoded: (b: boolean) => void
-  setLangFilter: (cat: 'korean' | 'english' | 'japanese' | 'other', on: boolean) => void
+  setLangFilter: (cat: 'korean' | 'english' | 'japanese' | 'other' | 'self', on: boolean) => void
   setGroupFilter: (id: string, on: boolean) => void
   setShowUngrouped: (b: boolean) => void
   setFolderFilter: (f: Record<string, boolean>) => void
@@ -479,7 +479,13 @@ function applyFav(favs: Record<string, OnlineFav>, fav: OnlineFav): Record<strin
   return n
 }
 
+// Tab ids carry this page load's stamp: tabs brought back by a restore (F5
+// soft reload, saved session) keep ids from an earlier load, and a plain
+// counter restarting at 1 handed new tabs those same ids — one id on two tabs
+// made opening overwrite / closing remove the other tab too.
+const tabStamp = Date.now().toString(36)
 let tabSeq = 1
+const newTabId = (): string => `t${tabStamp}-${tabSeq++}`
 
 // Palette cycled through for new manual tab groups.
 const TAB_GROUP_COLORS = ['#4c8dff', '#3ddc84', '#ff9b4d', '#c77dff', '#ff5d8f', '#36c5d0', '#ffcc4d']
@@ -503,7 +509,7 @@ function inheritReader(
 
 function makeTab(src: { workId?: string; online?: OnlineGallery; scrollTop?: number }): Tab {
   return {
-    id: `t${tabSeq++}`,
+    id: newTabId(),
     workId: src.online ? '' : src.workId ?? '',
     online: src.online,
     scrollTop: src.scrollTop ?? 0
@@ -676,7 +682,7 @@ export const useStore = create<AppState>((set, get) => ({
   popularRanks: null,
   showCoded: true,
   showUncoded: true,
-  langFilter: { korean: true, english: true, japanese: true, other: true },
+  langFilter: { korean: true, english: true, japanese: true, other: true, self: true },
   groupFilter: {},
   showUngrouped: true,
   folderFilter: {},
@@ -1011,7 +1017,7 @@ export const useStore = create<AppState>((set, get) => ({
     }
     const mode = modeOf(workId)
     set((st) => {
-      const tab: Tab = { id: `t${tabSeq++}`, workId, scrollTop: 0, mode, ...inheritReader(st, mode) }
+      const tab: Tab = { id: newTabId(), workId, scrollTop: 0, mode, ...inheritReader(st, mode) }
       return { tabs: [...st.tabs, tab], activeTabId: tab.id, view: 'reader', libraryMode: mode }
     })
   },
@@ -1023,7 +1029,7 @@ export const useStore = create<AppState>((set, get) => ({
       return
     }
     set((st) => {
-      const tab: Tab = { id: `t${tabSeq++}`, workId: '', online: g, scrollTop: 0, mode: 'doujin', ...inheritReader(st, 'doujin') }
+      const tab: Tab = { id: newTabId(), workId: '', online: g, scrollTop: 0, mode: 'doujin', ...inheritReader(st, 'doujin') }
       return { tabs: [...st.tabs, tab], activeTabId: tab.id, view: 'reader', libraryMode: 'doujin' }
     })
   },
@@ -1038,7 +1044,7 @@ export const useStore = create<AppState>((set, get) => ({
     }
     set((st) => {
       const tab: Tab = {
-        id: `t${tabSeq++}`,
+        id: newTabId(),
         workId: '',
         online: { ...g, kind: 'comic' },
         scrollTop: 0,
@@ -1053,14 +1059,14 @@ export const useStore = create<AppState>((set, get) => ({
     set((st) => {
       if (st.tabs.some((t) => t.workId === workId)) return {} // already open
       const mode = (st.works.find((w) => w.id === workId)?.library ?? 'doujin') as 'doujin' | 'normal'
-      const tab: Tab = { id: `t${tabSeq++}`, workId, scrollTop: 0, mode, ...inheritReader(st, mode) }
+      const tab: Tab = { id: newTabId(), workId, scrollTop: 0, mode, ...inheritReader(st, mode) }
       return { tabs: [...st.tabs, tab] } // no activeTabId / view change
     }),
 
   openOnlineBackground: (g) =>
     set((st) => {
       if (st.tabs.some((t) => t.online?.code === g.code)) return {}
-      const tab: Tab = { id: `t${tabSeq++}`, workId: '', online: g, scrollTop: 0, mode: 'doujin', ...inheritReader(st, 'doujin') }
+      const tab: Tab = { id: newTabId(), workId: '', online: g, scrollTop: 0, mode: 'doujin', ...inheritReader(st, 'doujin') }
       return { tabs: [...st.tabs, tab] }
     }),
 
@@ -1068,7 +1074,7 @@ export const useStore = create<AppState>((set, get) => ({
     set((st) => {
       if (st.tabs.some((t) => t.online?.code === g.code)) return {}
       const tab: Tab = {
-        id: `t${tabSeq++}`,
+        id: newTabId(),
         workId: '',
         online: { ...g, kind: 'comic' },
         scrollTop: 0,
@@ -1369,7 +1375,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   openGlance: (src) =>
     set((st) => {
-      const id = `glance${tabSeq++}`
+      const id = `glance${newTabId()}`
       const mode: 'doujin' | 'normal' =
         'online' in src ? (src.online.kind === 'comic' ? 'normal' : 'doujin') : ((st.works.find((w) => w.id === src.workId)?.library ?? 'doujin') as 'doujin' | 'normal')
       const tab: Tab =
@@ -1427,16 +1433,14 @@ export const useStore = create<AppState>((set, get) => ({
     set((st) => {
       const modeOf = (id: string): 'doujin' | 'normal' =>
         (st.works.find((w) => w.id === id)?.library ?? 'doujin') as 'doujin' | 'normal'
+      // A session saved by an older build may hold one id twice → new id for the copy.
+      const seen = new Set<string>()
       const tabs: Tab[] = s.tabs.map((t) => ({
-        id: t.id,
+        id: seen.has(t.id) ? newTabId() : (seen.add(t.id), t.id),
         workId: t.workId,
         scrollTop: t.scrollTop,
         mode: modeOf(t.workId)
       }))
-      for (const t of tabs) {
-        const n = parseInt(t.id.replace(/\D/g, ''), 10)
-        if (n >= tabSeq) tabSeq = n + 1
-      }
       const active = tabs.find((t) => t.id === s.activeTabId)
       return {
         tabs,

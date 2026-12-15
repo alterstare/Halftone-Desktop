@@ -236,6 +236,40 @@ function geminiThinking(model: string): Record<string, unknown> {
   return /gemini-2\.5-flash/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}
 }
 
+// 추론 끄기 (settings.llmNoThinking) for the OpenAI-compatible translation
+// calls: a reasoning model thinks before answering, which eats the token budget
+// and makes a page's time swing. Each provider takes its own switch — Groq and
+// Mistral reject fields they don't know, so nothing is sent blindly:
+//   groq       — reasoning_effort (Qwen3 'none'; gpt-oss only down to 'low')
+//   openrouter — reasoning.enabled false
+//   ollama     — reasoning_effort 'none' + think false (older versions ignore both)
+//   custom     — chat_template_kwargs.enable_thinking false (llama.cpp, vLLM, SGLang)
+//   mistral    — nothing (no switch)
+// Qwen then samples with its non-thinking values (temperature 0.7, top_p 0.8).
+function llmSampling(settings: Settings, temperature: number): Record<string, unknown> {
+  if (settings.llmNoThinking === false) return { temperature }
+  const m = settings.llmModel || ''
+  const out: Record<string, unknown> = /qwen/i.test(m) ? { temperature: 0.7, top_p: 0.8 } : { temperature }
+  switch (settings.llmProvider) {
+    case 'groq':
+      if (/qwen3/i.test(m)) out.reasoning_effort = 'none'
+      else if (/gpt-oss/i.test(m)) out.reasoning_effort = 'low'
+      break
+    case 'openrouter':
+      out.reasoning = { enabled: false }
+      break
+    case 'ollama': // + chat_template_kwargs: a llama.cpp server on Ollama's place reads only that
+      out.reasoning_effort = 'none'
+      out.think = false
+      out.chat_template_kwargs = { enable_thinking: false }
+      break
+    case 'custom':
+      out.chat_template_kwargs = { enable_thinking: false }
+      break
+  }
+  return out
+}
+
 function parseJsonArray(s: string): any[] {
   let t = s.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
   const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i)
@@ -338,7 +372,7 @@ async function openaiVisionTranslate(
 
   const body = {
     model: settings.llmModel,
-    temperature: 0,
+    ...llmSampling(settings, 0),
     // Whole-page manga can have many bubbles; a small cap truncates the JSON
     // mid-array and breaks parsing. Give plenty of room.
     max_tokens: 8000,
@@ -538,7 +572,7 @@ async function llmTextTranslate(texts: string[], settings: Settings, langHint?: 
     },
     body: JSON.stringify({
       model: settings.llmModel,
-      temperature: 0.2,
+      ...llmSampling(settings, 0.2),
       max_tokens: 8000,
       messages: [{ role: 'user', content: pagePrompt(texts, langHint, extra) }]
     })

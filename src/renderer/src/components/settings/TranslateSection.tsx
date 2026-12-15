@@ -11,12 +11,27 @@ import { LLM_PRESETS } from '../../../../shared/types'
 import type { Settings } from '../../../../shared/types'
 import Dropdown from '../Dropdown'
 import SettingRow from '../SettingRow'
+import Toggle from '../Toggle'
 import { useSettings } from './context'
 import { ExportDirRow } from './FolderSection'
 import { ArrowForwardIcon, TranslateIcon } from '../icons'
 
 // Base URL + a default vision model for each preset OpenAI-compatible provider
 // (custom = keep whatever the user typed).
+// 추론 끄기 for the OpenAI-compatible LLM (both the local engine's translator
+// and the vision engine).
+function NoThinkingRow(): JSX.Element {
+  const { draft, patch } = useSettings()
+  return (
+    <SettingRow
+      title="추론 끄기"
+      desc="번역할 때 추론(thinking) 모델이 생각 없이 바로 답하게 합니다. 페이지마다 생성량이 번역문 분량으로 줄어 빠르고 시간이 일정합니다. Qwen 모델은 추론 없는 권장값(temperature 0.7, top_p 0.8)으로 바뀝니다. 서버가 요청을 거부하면 끄세요."
+    >
+      <Toggle checked={draft.llmNoThinking !== false} onChange={(v) => patch({ llmNoThinking: v })} />
+    </SettingRow>
+  )
+}
+
 // Labeled single-line input bound to one string setting (trimmed).
 function Field({
   title,
@@ -216,6 +231,7 @@ export default function TranslateSection(): JSX.Element {
               <Field title="Base URL" k="llmBaseUrl" />
               <Field title="모델" k="llmModel" />
               <Field title="API 키 (선택)" k="llmApiKey" secret />
+              <NoThinkingRow />
               <p className="hint">
                 무료 키: Groq=console.groq.com · OpenRouter=openrouter.ai/keys · Mistral=console.mistral.ai.
                 Ollama는 키 없이 내 PC에서 실행 (예: gemma3:12b, qwen3:14b).
@@ -260,6 +276,7 @@ export default function TranslateSection(): JSX.Element {
           <Field title="Base URL" k="llmBaseUrl" />
           <Field title="모델" k="llmModel" />
           <Field title="API 키" k="llmApiKey" secret />
+          <NoThinkingRow />
           <p className="hint">
             키 발급: Groq=console.groq.com · OpenRouter=openrouter.ai/keys · Mistral=console.mistral.ai.
             모델은 비전(이미지) 지원 모델이어야 합니다.

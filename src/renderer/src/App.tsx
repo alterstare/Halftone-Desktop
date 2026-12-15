@@ -31,7 +31,7 @@ import EnvelopeDock from './components/EnvelopeDock'
 import { softReload, restoreSoftReload } from './softReload'
 import { startTranslationWatch } from './translate'
 import { runWatchCheck } from './watch'
-import { KeyboardArrowLeftIcon, KeyboardArrowRightIcon, LockIcon } from './components/icons'
+import { KeyboardArrowLeftIcon, KeyboardArrowRightIcon } from './components/icons'
 
 export default function App(): JSX.Element {
   const view = useStore((s) => s.view)
@@ -383,30 +383,17 @@ export default function App(): JSX.Element {
       <LockPrompt />
       {cfChallenge && (
         <div className="cf-banner">
-          <span>
-            <LockIcon className="txt-arrow" /> 사이트 인증이 필요합니다. 방금 뜬 창에서 “사람인지 확인”을 완료해 주세요. 완료되면 자동으로 진행됩니다.
-          </span>
+          <span>인증창에서 인증</span>
           {tunnelOn && (
-            <span className="cf-banner-warn">
-              차단 우회(GreenTunnel)로 연결 중이면 인증이 통과되지 않을 수 있습니다.
-            </span>
+            <button onClick={disableTunnelAndRetry} title="차단 우회 중에는 인증이 통과되지 않을 수 있습니다">
+              우회 끄기
+            </button>
           )}
-          <div className="flat-group">
-            {tunnelOn && (
-              <button className="mini on" onClick={disableTunnelAndRetry}>
-                우회 끄고 다시 시도
-              </button>
-            )}
-            <button className="mini" onClick={() => window.api.comicChallengeAction('show')}>
-              창 열기
-            </button>
-            <button className="mini" onClick={() => window.api.comicChallengeAction('retry')}>
-              다시 시도
-            </button>
-            <button className="mini" onClick={() => window.api.comicChallengeAction('cancel')}>
-              취소
-            </button>
-          </div>
+          <button className="main" onClick={() => window.api.comicChallengeAction('show')}>
+            인증창
+          </button>
+          <button onClick={() => window.api.comicChallengeAction('retry')}>다시 시도</button>
+          <button onClick={() => window.api.comicChallengeAction('cancel')}>취소</button>
         </div>
       )}
       {showExit && <ExitModal onChoose={onExit} />}

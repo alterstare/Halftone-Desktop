@@ -261,6 +261,9 @@ export interface Settings {
   llmBaseUrl: string // e.g. 'https://api.groq.com/openai/v1'
   llmModel: string // e.g. 'qwen/qwen3.8-27b'
   llmApiKey: string
+  // 추론 끄기: ask reasoning models (Qwen3, gpt-oss …) to answer without
+  // thinking when translating — main/lib/translate.ts noThinking. Default on.
+  llmNoThinking: boolean
   papagoClientId: string // Naver Cloud Papago (OCR+translate via Image Translation)
   papagoClientSecret: string
   papagoImageEndpoint: string // Papago Image Translation(Text) endpoint
@@ -469,6 +472,7 @@ export const DEFAULT_SETTINGS: Settings = {
   llmBaseUrl: 'https://api.groq.com/openai/v1',
   llmModel: 'qwen/qwen3.8-27b',
   llmApiKey: '',
+  llmNoThinking: true,
   papagoClientId: '',
   papagoClientSecret: '',
   papagoImageEndpoint: 'https://papago.apigw.ntruss.com/image-to-text/v1/translate',
