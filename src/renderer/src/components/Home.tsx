@@ -26,9 +26,10 @@ import { useLock } from '../lock'
 
 // 언어 분류 rows. 자체 번역 (self) = a copy saved by 번역 편집기 › 사본으로 저장,
 // named "<title> (번역)" (" (n)" when the name was taken): its own row.
-type LangKey = LangCat | 'self'
-const LANG_CATS: LangKey[] = ['korean', 'self', 'english', 'japanese', 'other']
-const LANG_LABELS: Record<LangKey, string> = { ...LANG_CAT_LABELS, self: `${LANG_CAT_LABELS.korean} (자체)` }
+// 미분류 (none) = works with no language tag.
+type LangKey = LangCat | 'self' | 'none'
+const LANG_CATS: LangKey[] = ['korean', 'self', 'english', 'japanese', 'other', 'none']
+const LANG_LABELS: Record<LangKey, string> = { ...LANG_CAT_LABELS, self: `${LANG_CAT_LABELS.korean} (자체)`, none: '미분류' }
 const SELF_TRANS = /\(번역\)(?: \(\d+\))?$/
 // The folder name, or the title (a merged work's folder is its parent).
 const selfTrans = (w: Work): boolean => SELF_TRANS.test(w.title) || (!w.sources && SELF_TRANS.test(w.path.split(/[\\/]/).pop() ?? ''))
@@ -184,13 +185,13 @@ export default function Home(): JSX.Element {
   )
 
   // Category filter: choose whether coded / uncoded works appear, and which
-  // languages. Works with unknown (null) language show only while 전체 (every
-  // language on) is checked; 자체 번역 copies go by their own row.
-  const allLang = langFilter.korean && langFilter.english && langFilter.japanese && langFilter.other && langFilter.self !== false
+  // languages. Works with no language tag show only under 미분류 (part of
+  // 전체); 자체 번역 copies go by their own row.
+  const allLang = LANG_CATS.every((c) => langFilter[c] !== false)
   const langPass = (lang: string | null, self = false): boolean => {
     if (self) return langFilter.self !== false
     const lc = langCategory(lang)
-    return lc === null ? allLang : langFilter[lc]
+    return lc === null ? langFilter.none !== false : langFilter[lc]
   }
   const allGroups = modeGroups.every((g) => groupFilter[g.id] !== false) && showUngrouped
   // 폴더 분류: the mode's library folders ('' = works under none of them).
@@ -358,7 +359,7 @@ export default function Home(): JSX.Element {
           !(normal && localSeriesKeys.has(titleKey(f.title))) &&
           // The category chips apply here too, like on the local works:
           // online-only entries are coded (작품 분류), have a language
-          // (언어 분류, unknown only under 전체) and no group (그룹 분류 → 그룹 미지정).
+          // (언어 분류, unknown only under 미분류) and no group (그룹 분류 → 그룹 미지정).
           showUngrouped &&
           allFolders &&
           (normal || (showCoded && langPass(f.language ?? getFavLanguage(f.code) ?? null)))

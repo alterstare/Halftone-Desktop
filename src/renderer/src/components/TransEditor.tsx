@@ -1371,24 +1371,27 @@ export default function TransEditor({
       const box = (a: Pt, b: Pt): Pt[] => [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }]
       const move = (ev: MouseEvent): void => setDraft(box(p, pointAt(ev, wrap)))
       const up = (ev: MouseEvent): void => {
-        window.removeEventListener('mousemove', move)
-        window.removeEventListener('mouseup', up)
+        window.removeEventListener('pointermove', move)
+        window.removeEventListener('pointerup', up)
+        window.removeEventListener('pointercancel', up)
         setDraft(null)
         const q = pointAt(ev, wrap)
         if (Math.abs(q.x - p.x) >= 3 && Math.abs(q.y - p.y) >= 3) return read(box(p, q))
         const k = selAt(p)
         if (k !== null) read(sels[k])
       }
-      window.addEventListener('mousemove', move)
-      window.addEventListener('mouseup', up)
+      window.addEventListener('pointermove', move)
+      window.addEventListener('pointerup', up)
+      window.addEventListener('pointercancel', up)
       return
     }
     if (tool === 'rect' || tool === 'ellipse') {
       const shape = (a: Pt, b: Pt): Pt[] => (tool === 'rect' ? [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }] : ellipsePts(a, b))
       const move = (ev: MouseEvent): void => setDraft(shape(p, pointAt(ev, wrap)))
       const up = (ev: MouseEvent): void => {
-        window.removeEventListener('mousemove', move)
-        window.removeEventListener('mouseup', up)
+        window.removeEventListener('pointermove', move)
+        window.removeEventListener('pointerup', up)
+        window.removeEventListener('pointercancel', up)
         const q = pointAt(ev, wrap)
         const clamp = (v: Pt): Pt => ({ x: Math.max(0, Math.min(W, v.x)), y: Math.max(0, Math.min(H, v.y)) })
         if (Math.abs(q.x - p.x) < 3 || Math.abs(q.y - p.y) < 3) {
@@ -1399,8 +1402,9 @@ export default function TransEditor({
           if (k !== null) setSelRegion(null)
         } else finishSelection(shape(p, q).map(clamp))
       }
-      window.addEventListener('mousemove', move)
-      window.addEventListener('mouseup', up)
+      window.addEventListener('pointermove', move)
+      window.addEventListener('pointerup', up)
+      window.addEventListener('pointercancel', up)
       return
     }
     if (tool === 'poly' || tool === 'magnet') {
@@ -1473,14 +1477,16 @@ export default function TransEditor({
         setHover(q)
       }
       const up = (): void => {
-        window.removeEventListener('mousemove', move)
-        window.removeEventListener('mouseup', up)
+        window.removeEventListener('pointermove', move)
+        window.removeEventListener('pointerup', up)
+        window.removeEventListener('pointercancel', up)
         healStroke(base.data, layer.data, done, W, H, dx, dy)
         ctx.putImageData(layer, 0, 0)
         endPaint(target, before)
       }
-      window.addEventListener('mousemove', move)
-      window.addEventListener('mouseup', up)
+      window.addEventListener('pointermove', move)
+      window.addEventListener('pointerup', up)
+      window.addEventListener('pointercancel', up)
       return
     }
     // Brush / eraser: each segment drawn on a scratch canvas, cut to the mask,
@@ -1534,12 +1540,14 @@ export default function TransEditor({
       setHover(q)
     }
     const up = (): void => {
-      window.removeEventListener('mousemove', move)
-      window.removeEventListener('mouseup', up)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
       endPaint(target, before)
     }
-    window.addEventListener('mousemove', move)
-    window.addEventListener('mouseup', up)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
   }
 
   const wireRaf = useRef<number | null>(null)
@@ -1619,8 +1627,9 @@ export default function TransEditor({
     setBand({ x: sx, y: sy, w: 0, h: 0 })
     const onMove = (ev: MouseEvent): void => setBand(rectAt(ev))
     const onUp = (ev: MouseEvent): void => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
       const rect = rectAt(ev)
       if (rect.w < 8 || rect.h < 8) {
         setBand(null)
@@ -1644,8 +1653,9 @@ export default function TransEditor({
           setBand(null)
         })
     }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
   }
 
   // ── Text style (stage 4) ──
@@ -1932,11 +1942,13 @@ export default function TransEditor({
       if (was && draggedRef.current) commit(blocksRef.current)
       draggedRef.current = false
     }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
     return () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dim])
@@ -1976,15 +1988,17 @@ export default function TransEditor({
         })
     }
     const up = (): void => {
-      window.removeEventListener('mousemove', move)
-      window.removeEventListener('mouseup', up)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
       if (raf != null) cancelAnimationFrame(raf)
       document.body.classList.remove('resizing')
       apply(last, snap, true)
     }
     document.body.classList.add('resizing')
-    window.addEventListener('mousemove', move)
-    window.addEventListener('mouseup', up)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
   }
   const turn = (deg: number, snap: boolean): number => {
     let v = snap ? Math.round(deg / 15) * 15 : Math.round(deg * 10) / 10
@@ -2355,9 +2369,9 @@ export default function TransEditor({
             <div
               className={`ted-canvas-wrap${picking ? ' picking' : ''}${painting ? ` tooling tool-${tool}` : ''} stage-${stage}`}
               style={{ width: dim.W * dim.disp, height: dim.H * dim.disp }}
-              onMouseDown={picking ? startBand : onToolDown}
-              onMouseMove={painting ? onToolMove : undefined}
-              onMouseLeave={() => setHover(null)}
+              onPointerDown={picking ? startBand : onToolDown}
+              onPointerMove={painting ? onToolMove : undefined}
+              onPointerLeave={() => setHover(null)}
               onDoubleClick={painting ? closeDraft : undefined}
             >
               <div className="ted-stack" ref={stackRef} />
@@ -2367,7 +2381,7 @@ export default function TransEditor({
                     key={k}
                     className={`ted-ants${activeSel === k ? ' on' : ''}${selsClickable ? ' pickable' : ''}`}
                     points={pts.map((q) => `${q.x},${q.y}`).join(' ')}
-                    onMouseDown={
+                    onPointerDown={
                       selsClickable
                         ? (e) => {
                             if (e.button !== 0) return
@@ -2412,7 +2426,7 @@ export default function TransEditor({
                     key={i}
                     className={`ted-box ted-ocr ${sel === i ? 'sel' : ''}`}
                     style={{ left: b.x * dim.disp, top: b.y * dim.disp, width: b.w * dim.disp, height: b.h * dim.disp }}
-                    onMouseDown={(e) => {
+                    onPointerDown={(e) => {
                       if (picking) return
                       e.stopPropagation()
                       setSel(i)
@@ -2439,13 +2453,13 @@ export default function TransEditor({
                         height: at.h * dim.disp,
                         transform: blocksRef.current[i]?.rot ? `rotate(${blocksRef.current[i].rot}deg)` : undefined
                       }}
-                      onMouseDown={(e) => startDrag(e, i, 'move')}
+                      onPointerDown={(e) => startDrag(e, i, 'move')}
                     >
                       <span className="ted-box-n">{nums.length > 1 ? nums.join('+') : i + 1}</span>
                       {CORNERS.map((c) => (
-                        <span key={c} className={`ted-handle ${c}`} onMouseDown={(e) => startDrag(e, i, c)} />
+                        <span key={c} className={`ted-handle ${c}`} onPointerDown={(e) => startDrag(e, i, c)} />
                       ))}
-                      <span className="ted-rot" title="끌어서 회전 · Shift: 15° 단위" onMouseDown={(e) => rotateBox(e, i, at)} />
+                      <span className="ted-rot" title="끌어서 회전 · Shift: 15° 단위" onPointerDown={(e) => rotateBox(e, i, at)} />
                     </div>
                   )
                 })}
@@ -2454,11 +2468,11 @@ export default function TransEditor({
                   className="ted-rot-wrap"
                   style={{ left: picked.x * dim.disp, top: picked.y * dim.disp, width: picked.w * dim.disp, height: picked.h * dim.disp }}
                 >
-                  <span className="ted-rot" title="끌어서 회전 · Shift: 15° 단위" onMouseDown={rotatePicked} />
+                  <span className="ted-rot" title="끌어서 회전 · Shift: 15° 단위" onPointerDown={rotatePicked} />
                   <button
                     className="ted-sel-del"
                     title={activeSel !== null ? '이 선택 영역 삭제 (Delete)' : '이 말풍선 삭제 (Delete)'}
-                    onMouseDown={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => (activeSel !== null ? removeSel(activeSel) : deleteRegion(selRegion))}
                   >
                     <CloseIcon />

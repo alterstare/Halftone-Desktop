@@ -89,9 +89,9 @@ export default function TabBar(): JSX.Element {
   // drag so releasing a tab doesn't also activate it.
   const dragMoved = useRef(false)
 
-  const startDrag = (id: string, e: React.MouseEvent): void => {
+  // Pointer events: a finger's drag sends no mousemove (touch screens)
+  const startDrag = (id: string, e: React.PointerEvent): void => {
     if (e.button !== 0) return
-    e.preventDefault()
     const strip = stripRef.current
     if (!strip) return
     const els = [...strip.querySelectorAll<HTMLElement>('[data-tab-id]')]
@@ -122,7 +122,7 @@ export default function TabBar(): JSX.Element {
 
   useEffect(() => {
     if (!dragId) return
-    const onMove = (e: MouseEvent): void => {
+    const onMove = (e: PointerEvent): void => {
       const d = drag.current
       if (!d) return
       const tx = Math.max(d.minTx, Math.min(d.maxTx, e.clientX - d.startX))
@@ -181,11 +181,13 @@ export default function TabBar(): JSX.Element {
       drag.current = null
       setDragId(null)
     }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
     return () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
     }
   }, [dragId, moveTab])
 
@@ -332,10 +334,12 @@ export default function TabBar(): JSX.Element {
         e.preventDefault()
         setMenu({ x: e.clientX, y: e.clientY, tab: t })
       }}
-      onMouseDown={(e) => {
+      onPointerDown={(e) => {
         if ((e.target as HTMLElement).closest('.tab-close')) return
         startDrag(t.id, e)
       }}
+      // no text selection while dragging a tab with the mouse
+      onMouseDown={(e) => e.button === 0 && !(e.target as HTMLElement).closest('.tab-close') && e.preventDefault()}
       title={t.split ? `${titleOf(t)} | ${rightTitleOf(t)}` : titleOf(t)}
     >
       {t.split ? (

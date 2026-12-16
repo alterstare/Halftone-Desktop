@@ -1,2 +1,2 @@
 // Envelope version this copy was synced from.
-export const ENVELOPE_VERSION = '0.2.3'
+export const ENVELOPE_VERSION = '0.2.4'

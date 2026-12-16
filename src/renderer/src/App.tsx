@@ -31,6 +31,7 @@ import EnvelopeDock from './components/EnvelopeDock'
 import { softReload, restoreSoftReload } from './softReload'
 import { startTranslationWatch } from './translate'
 import { runWatchCheck } from './watch'
+import { watchPointer } from './touch'
 import { KeyboardArrowLeftIcon, KeyboardArrowRightIcon } from './components/icons'
 
 export default function App(): JSX.Element {
@@ -54,6 +55,7 @@ export default function App(): JSX.Element {
   const [askAddr, setAskAddr] = useState(false)
 
   // Apply the color theme to <html> so the CSS variable overrides take effect.
+  useEffect(watchPointer, [])
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme ?? 'light')
   }, [theme])
@@ -217,7 +219,13 @@ export default function App(): JSX.Element {
       if (top || bottom || left) setFocusHidden(false)
     }
     window.addEventListener('mousemove', onMove)
-    return () => window.removeEventListener('mousemove', onMove)
+    // a finger can't hover: a tap in those strips reveals them
+    const onTap = (e: PointerEvent): void => void (e.pointerType === 'touch' && onMove(e))
+    window.addEventListener('pointerdown', onTap, true)
+    return () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('pointerdown', onTap, true)
+    }
   }, [focusOn, focusMode, setFocusHidden])
   // Reveal / hide by key (단축키 'focusToggle', Space by default).
   useEffect(() => {
@@ -488,7 +496,7 @@ function ReaderSplit(): JSX.Element {
     // no store update per frame. Committing to the store each mousemove re-renders
     // the whole left list (the doujin library list can be thousands of rows),
     // which made resizing very laggy. We commit once on mouseup instead.
-    const onMove = (e: MouseEvent): void => {
+    const onMove = (e: PointerEvent): void => {
       if (!dragging.current || !paneRef.current) return
       // Min keeps the rating stars + 즐겨찾기/그룹 seg fully visible (thumb + foot).
       const w = Math.max(300, Math.min(720, e.clientX))
@@ -505,11 +513,14 @@ function ReaderSplit(): JSX.Element {
         else st.setListWidth(dragW.current, true)
       }
     }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
+    // pointer events: a finger's drag sends no mousemove (touch screens)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
     return () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
     }
   }, [])
 
@@ -526,7 +537,7 @@ function ReaderSplit(): JSX.Element {
       </div>
       <div
         className={`divider ${collapsed ? 'collapsed' : ''}`}
-        onMouseDown={() => {
+        onPointerDown={() => {
           if (collapsed) return
           dragging.current = true
           document.body.classList.add('resizing')
@@ -534,7 +545,7 @@ function ReaderSplit(): JSX.Element {
       >
         <button
           className="list-toggle"
-          onMouseDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={toggleList}
           title={collapsed ? '목록 펼치기' : '목록 접기'}
         >

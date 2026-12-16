@@ -263,6 +263,20 @@ in-progress, `✓`/`✗`/`■`/`▶`/`⏸`/`⬇` glyph prefixes for status/actio
   a work's folder = the deepest root it is under (`workFolder`, a merged work
   by its first source), '' = 그 밖의 폴더. State `store.folderFilter`
   (folder → shown); online-only favorites show only with every folder on.
+- **Touch screens (Windows tablets / touch laptops, 2026-12-17):** a finger's
+  *drag* sends no mousemove on Windows (only pointer / touch events), so every
+  drag uses pointer events (`pointermove` / `pointerup` / `pointercancel`) and
+  its handle has `touch-action: none` (styles.css block before the dialog
+  block): tab reorder, list-pane and split dividers, Envelope panel edge,
+  번역 편집기 tools / boxes / handles. `renderer/src/touch.ts`: `html.touch`
+  while the last pointer was a finger (a mouse moving ends it) — hover-only
+  controls shown, tooltips off; press-and-hold 550 ms = `contextmenu` at that
+  spot (Windows' own hold menu and the lift's mouse events are swallowed, text
+  fields keep the system menu). Reader: two-finger pinch = Ctrl+wheel zoom
+  (anchored between the fingers), paged / spread swipe flips (forward as
+  `pagedFlipSide`, like Halftone mobile), scroll mode drag past an end = next /
+  previous work; focus-mode strips reveal on a tap. Checked with CDP
+  `Input.dispatchTouchEvent` (`.scratch/tc*.mjs`, `tc-main.mjs` = qa appdata).
 - Electron main is CJS at runtime; shared/renderer are ESM. Keep imports path-correct
   (`../../shared/...`).
 

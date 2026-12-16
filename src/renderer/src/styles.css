@@ -8532,6 +8532,29 @@ polyline.ted-ants {
   pointer-events: none;
 }
 
+/* ===== Touch screens on a PC (html.touch while the last pointer was a finger
+   — touch.ts). What shows on hover is shown; drag handles take the finger
+   (touch-action: none, else the browser pans and cancels the drag). ===== */
+html.touch .tag-x,
+html.touch :is(.timg .timg-edit, .grp-row .grp-row-edit, .ted-fontrow .ted-fontfav) {
+  opacity: 1;
+}
+html.touch .opt-btn .opt-state {
+  max-width: 44px;
+  margin-left: 3px;
+  opacity: 1;
+}
+.tab,
+.divider,
+.split-divider,
+.envelope-resize,
+.ted-canvas-wrap,
+.ted-box,
+.ted-handle,
+.ted-rot {
+  touch-action: none;
+}
+
 /* ===== Confirm / notice dialogs — Halftone mobile style (every app; rule in
    ~/.claude/CLAUDE.md): the title big and left-aligned at the top, the
    explanation small and left-aligned under it, small text buttons at the

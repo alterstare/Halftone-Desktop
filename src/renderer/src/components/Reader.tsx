@@ -190,6 +190,8 @@ export default function Reader({
     const t = st.tabs.find((x) => x.id === tabId)
     return (side === 'right' ? t?.rightZoom : t?.zoom) ?? st.settings.lastZoom?.[libMode] ?? 1
   })
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
   const [pane, setPane] = useState({ w: 800, h: 600 })
   const [translate, setTranslate] = useState(false)
 
@@ -683,6 +685,72 @@ export default function Reader({
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
   }, [mode, images.length])
+
+  // Touch screens (a finger has no wheel): two fingers pinch-zoom like
+  // Ctrl+wheel (anchored between them); paged / spread flip on a quick
+  // horizontal swipe — forward as the tap setting (오른쪽 넘김: swipe left),
+  // as in Halftone mobile; scroll mode flows into the next / previous work on
+  // a drag past the end, like the wheel. Taps flip by the click handler.
+  useEffect(() => {
+    const el = contentRef.current
+    if (!el) return
+    let pinch: { d: number; z: number } | null = null
+    let swipe: { x: number; y: number; t: number; top: boolean; bottom: boolean } | null = null
+    const dist = (e: TouchEvent): number => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY)
+    const onStart = (e: TouchEvent): void => {
+      if (e.touches.length === 2) {
+        swipe = null
+        pinch = { d: dist(e), z: zoomRef.current }
+        return
+      }
+      const t = e.touches[0]
+      swipe =
+        e.touches.length === 1
+          ? { x: t.clientX, y: t.clientY, t: Date.now(), top: el.scrollTop <= 0, bottom: el.scrollTop + el.clientHeight >= el.scrollHeight - 2 }
+          : null
+    }
+    const onMove = (e: TouchEvent): void => {
+      if (!pinch || e.touches.length !== 2) return
+      e.preventDefault()
+      const r = el.getBoundingClientRect()
+      const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left
+      const cy = (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top
+      const target = Math.max(0.25, Math.min(5, +(pinch.z * (dist(e) / pinch.d)).toFixed(2)))
+      setZoom((z) => {
+        pendingZoom.current = target === z ? null : { cx, cy, ratio: target / z }
+        return target
+      })
+    }
+    const onEnd = (e: TouchEvent): void => {
+      if (e.touches.length < 2) pinch = null
+      const s0 = swipe
+      swipe = null
+      const t = e.changedTouches[0]
+      if (!s0 || !t || e.touches.length > 0) return
+      const dx = t.clientX - s0.x
+      const dy = t.clientY - s0.y
+      if (mode === 'scroll') {
+        // started at an end and dragged on past it
+        const dir: 1 | -1 | 0 = s0.bottom && dy < -120 ? 1 : s0.top && dy > 120 ? -1 : 0
+        if (dir && Math.abs(dy) > Math.abs(dx)) goComicChapterRef.current(dir) || useStore.getState().continueReading(tabId, side, dir)
+        return
+      }
+      if (zoomRef.current > 1.01 || Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5 || Date.now() - s0.t > 700) return
+      const st = useStore.getState().settings
+      const forward = (dx < 0) === (st.pagedFlipSide !== 'left')
+      goToPageRef.current(flipTarget(pageIdxRef.current, forward ? 1 : -1, mode, st.spreadCoverSingle === true))
+    }
+    el.addEventListener('touchstart', onStart, { passive: true })
+    el.addEventListener('touchmove', onMove, { passive: false })
+    el.addEventListener('touchend', onEnd)
+    el.addEventListener('touchcancel', onEnd)
+    return () => {
+      el.removeEventListener('touchstart', onStart)
+      el.removeEventListener('touchmove', onMove)
+      el.removeEventListener('touchend', onEnd)
+      el.removeEventListener('touchcancel', onEnd)
+    }
+  }, [mode, images.length, tabId, side])
 
   // After a cursor-anchored zoom, page sizes scale by `ratio`; shift the scroll
   // so the content point that was under the cursor stays under it.

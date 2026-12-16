@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { arrowText } from '../arrowText'
+import { isTouch } from '../touch'
 
 
 // Global themed tooltip. Replaces the browser's white native tooltip: on hover of
@@ -56,6 +57,7 @@ export default function Tooltip(): JSX.Element | null {
     }
 
     const over = (e: MouseEvent): void => {
+      if (isTouch()) return // a finger's tap sends mouseover too: no tooltip under a finger
       move(e)
       const el = (e.target as HTMLElement)?.closest?.('[title], [data-card-tip], [data-tip-off]') as HTMLElement | null
       if (el === cur) return

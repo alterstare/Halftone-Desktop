@@ -17,7 +17,7 @@ export default function SplitReader({ tab }: { tab: Tab }): JSX.Element {
   const dragging = useRef(false)
 
   useEffect(() => {
-    const onMove = (e: MouseEvent): void => {
+    const onMove = (e: PointerEvent): void => {
       if (!dragging.current) return
       const el = containerRef.current
       if (!el) return
@@ -30,11 +30,14 @@ export default function SplitReader({ tab }: { tab: Tab }): JSX.Element {
         document.body.classList.remove('resizing')
       }
     }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
+    // pointer events: a finger's drag sends no mousemove (touch screens)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
     return () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
     }
   }, [tab.id, setSplitRatio])
 
@@ -47,7 +50,7 @@ export default function SplitReader({ tab }: { tab: Tab }): JSX.Element {
       </div>
       <div
         className="split-divider"
-        onMouseDown={() => {
+        onPointerDown={() => {
           dragging.current = true
           document.body.classList.add('resizing')
         }}
